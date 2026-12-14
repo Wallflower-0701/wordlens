@@ -1,18 +1,76 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WordLens 本地文档阅读器</title><link rel="stylesheet" href="reader.css"></head>
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>本地文档阅读器 · WordLens</title>
+  <link rel="icon" href="icons/brand.svg"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="reader.css">
+</head>
 <body>
-  <header><a class="brand" href="guide.html"><img src="icons/48.png" width="32" height="32" alt="">WordLens</a><span>本地文档阅读器</span><button id="open-file" type="button">打开本地文档</button><input id="file" type="file" accept=".pptx,.docx,.pdf,.txt,.md,.csv,.tsv,.log,.json,.xml,.tex" hidden></header>
-  <main>
-    <section id="welcome" class="welcome"><div class="eyebrow">READ WITH CURIOSITY</div><h1>课件里的生词，<br>也能随手查。</h1><p>打开 PPTX、PDF、Word（DOCX）或文本文件，<br>双击英文单词，或拖选短语与句子。</p><p class="muted">文档在本机提取文字，不上传整份文件。<br>这里呈现文字阅读版，原有图片、公式和排版可能无法保留。<br>旧版 .ppt / .doc 请先另存为 .pptx / .docx；扫描图片暂不支持。</p><button id="open-example" type="button" class="secondary">试读示例</button></section>
-    <div id="message" role="status" aria-live="polite"></div>
-    <section id="document" hidden>
-      <div class="document-heading"><h1 id="file-name"></h1><span id="mode-label">文字阅读版 · 选中即查</span></div>
-      <nav aria-label="文档翻页"><button id="previous" type="button">← 上一页</button><label>转到 <select id="page" aria-label="转到页面"></select></label><span id="page-count"></span><button id="next" type="button">下一页 →</button></nav>
-      <article id="page-content" aria-label="文档正文" tabindex="0"></article>
-      <p class="footnote">单词与已收录短语离线查询。联网翻译开启时，仅将选中的文字发送至 MyMemory。发音使用本地英语语音。<a href="popup.html" target="_blank">查词与设置 ↗</a></p>
+  <header class="topbar">
+    <div class="shell"><a class="brand" href="guide.html" aria-label="WordLens 使用指南"><img src="icons/brand.svg" width="34" height="34" alt="">WordLens</a><span class="context">本地阅读器</span>
+      <div class="tools"><a href="popup.html" target="_blank" title="查词设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h4m5 0h7M4 17h7m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="13.5" cy="17" r="2.5"/></svg><span>查词设置</span></a>
+        <a href="guide.html#files" target="_blank" aria-label="阅读帮助" title="阅读帮助"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12 12 14M12 17h.01"/></svg></a>
+        <button id="open-file" type="button" class="primary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 17V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M4 20h14a2 2 0 0 0 2-1.5l2-7H6l-3 7q-.4 1.5 1 1.5Z"/></svg>打开文件</button>
+      </div>
+      <input id="file" type="file" hidden>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="notice"><span id="message" role="status" aria-live="polite"></span>
+      <button id="dismiss-message" type="button" aria-label="关闭提示" hidden>×</button>
+    </div>
+    <section id="welcome">
+      <div class="dropzone">
+        <div class="papers" aria-hidden="true">
+          <div class="doc-card"><b>W</b><i></i><i></i><i></i></div>
+          <div class="ppt-card"><b>P</b><span></span></div>
+          <div class="pdf-card"><b>PDF</b><i></i><i></i><i></i></div>
+        </div>
+        <h1>在文档里划词查译</h1>
+        <p class="lead">把文件拖到这里，或从电脑中选择文件</p>
+        <div class="actions">
+          <button class="primary" id="choose-file" type="button"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 17V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M4 20h14a2 2 0 0 0 2-1.5l2-7H6l-3 7q-.4 1.5 1 1.5Z"/></svg>选择本地文件</button>
+          <button class="secondary" id="open-example" type="button">试读示例<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+        </div>
+        <p class="formats">PDF · PPT / PPTX · Word · Excel · EPUB · HTML · 纯文本 · 图片<span>单个文件 ≤ 50 MB</span></p>
+      </div>
+      <div class="features">
+        <section><div class="icon-tile"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 6C9 4 6 4 2 4v15c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2v15"/></svg></div><div><h2>保留 PDF 排版</h2><p>在原文上双击单词或拖选句子，也可以切换到纯文字阅读。</p></div></section>
+        <section><div class="icon-tile"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm8 0v6h5M9 13h6m-6 4h4"/></svg></div><div><h2>按页读课件</h2><p>幻灯片和表格按页、按表提取文字。Word 与电子书按正文阅读。</p></div></section>
+        <section><div class="icon-tile"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 9V5a2 2 0 0 1 2-2h4m6 0h4a2 2 0 0 1 2 2v4M3 15v4a2 2 0 0 0 2 2h4m6 0h4a2 2 0 0 0 2-2v-4M8 9h8m-8 3h8m-8 3h5"/></svg></div><div><h2>识别图片英文</h2><p>安装 <a href="native-help.html" target="_blank">Windows 辅助组件</a> 后，点击“识别本页”提取扫描件中的英文。</p></div></section>
+      </div>
     </section>
+    <section id="document" hidden>
+      <div class="document-heading"><span id="file-type"></span><h1 id="file-name"></h1><span id="mode-label"></span>
+        <button id="close-document" class="icon" type="button" title="关闭文档" aria-label="关闭文档"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+      </div>
+      <nav aria-label="文档阅读工具">
+        <div id="page-tools">
+          <button id="previous" class="icon" type="button" aria-label="上一页" title="上一页 (←)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m15 6-6 6 6 6"/></svg></button>
+          <select id="page" aria-label="转到页面"></select><span id="page-count"></span>
+          <button id="next" class="icon" type="button" aria-label="下一页" title="下一页 (→)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg></button>
+        </div>
+        <div id="pdf-controls" hidden>
+          <select id="pdf-mode" aria-label="PDF 模式"><option value="original">原排版</option><option value="text">文字版</option></select>
+          <label id="zoom-control"><select id="pdf-zoom" aria-label="PDF 缩放"><option value="fit">适合宽度</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option></select></label>
+        </div>
+        <div class="tools">
+          <button id="read-text" type="button" class="secondary" hidden title="放大正文并自动换行">切到文字版</button>
+          <button id="recognize" type="button" hidden title="使用 Windows 本机识别当前页里的英文"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 9V5a2 2 0 0 1 2-2h4m6 0h4a2 2 0 0 1 2 2v4M3 15v4a2 2 0 0 0 2 2h4m6 0h4a2 2 0 0 0 2-2v-4M8 9h8m-8 3h8m-8 3h5"/></svg>识别本页</button>
+          <button id="lookup" type="button" class="primary" title="查询正文中选中的英文"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>查选中内容</button>
+        </div>
+      </nav>
+      <p id="scan-hint" hidden>没有可选文字。点击“识别本页”，在本机提取图片中的英文。<a href="native-help.html" target="_blank">识别帮助</a></p>
+      <article id="page-content" aria-label="文档正文" tabindex="0">
+        <section id="recognized" aria-label="本机识别结果" hidden></section>
+        <div id="original"></div>
+      </article>
+    </section>
+    <p class="privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 4 6v6c0 5 4 8 8 10 4-2 8-5 8-10V6zM8.5 12l2.5 2.5 5-5"/></svg><span>文件在本机处理。<span id="privacy"></span></span></p>
   </main>
-  <script src="core.js"></script><script src="content.js"></script><script src="documents.js"></script><script src="reader.js" type="module"></script>
+  <div class="drag-overlay" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15V3m-5 5 5-5 5 5M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg>松开以打开文件</div>
+  <script src="core.js"></script><script src="pdf-text.js"></script><script src="content.js"></script>
+  <script src="documents.js"></script><script src="legacy-office.js"></script>
+  <script src="reader-raster.js"></script><script src="reader.js" type="module"></script>
 </body>
 </html>

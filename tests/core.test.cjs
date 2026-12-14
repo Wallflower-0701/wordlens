@@ -93,6 +93,22 @@ test('text input supports phrases and sentences, preserves case and rejects over
   assert.equal(core.sanitizeSettings({ onlineTranslation: false }).onlineTranslation, false);
 });
 
+test('Unicode PDF ligatures remain the selected word while ambiguous control bytes stay invalid', () => {
+  assert.deepEqual(core.normalizeText('ﬁnd'), {text:'find',kind:'word'});
+  assert.equal(core.normalizeWord('oﬃce'),'office');
+  assert.deepEqual(core.normalizeText('The tank is ﬁlled.'),{text:'The tank is filled.',kind:'sentence'});
+  for (const input of ['', '\u001cnd', 'o\u001ece', '\u0000find', 'ﬁ<script>']) assert.equal(core.normalizeText(input),null);
+  assert.equal(core.normalizeText('ﬃ'.repeat(667)),null);
+});
+
+test('Automatic word speech is opt-in and old settings keep the silent lookup default', () => {
+  assert.equal(core.DEFAULTS.autoSpeak,false);
+  for(const settings of [undefined,{}, {enabled:true}, {autoSpeak:false}, {autoSpeak:'true'}, {autoSpeak:1}])
+    assert.equal(core.sanitizeSettings(settings).autoSpeak,false);
+  assert.equal(core.sanitizeSettings({autoSpeak:true,accent:'en-US'}).autoSpeak,true);
+  assert.equal(core.sanitizeSettings({autoSpeak:true,accent:'en-US'}).accent,'en-US');
+});
+
 test('translation chunking respects UTF-8 limits and preserves punctuation and content', () => {
   const encoder = new TextEncoder();
   for (const text of ['... Mr. Smith said: “Hello!” I.e. this is fine.', ('This is a sentence with “quoted” text. ').repeat(40).trim(), 'x'.repeat(1000) + ' end.']) {
@@ -100,4 +116,20 @@ test('translation chunking respects UTF-8 limits and preserves punctuation and c
     assert.ok(parts.every(part => encoder.encode(part).length <= 480));
     assert.equal(parts.join('').replace(/\s/g, ''), text.replace(/\s/g, ''));
   }
+});
+
+test('Bilingual punctuation, typographic characters, full-width letters and soft hyphens normalize consistently',()=>{
+  assert.equal(core.dictionaryKey('（Ｂａｓｉｃ）'),'basic');
+  assert.equal(core.dictionaryKey('【ﬁnd】'),'find');
+  assert.equal(core.dictionaryKey('in\u200ber\u00adtia'),'inertia');
+  assert.equal(core.dictionaryKey('se\u00ad\r\n  quence'),'sequence');
+  assert.equal(core.dictionaryKey('well‑known'),'well-known');
+  assert.equal(core.dictionaryKey('oﬃce'),'office');
+  assert.equal(core.displayPhonetic("['sә:]"),'/ˈsəː/');
+});
+test('A real hyphenated entry wins and an unlisted line-break compound shows the joined spelling',async()=>{
+  const dict=core.createDictionary(async()=>({'co-operate':['co-operate','','合作'],'cooperate':['cooperate','','协作'], 'sequence':['sequence','','序列']}));
+  const exact=await dict.lookup('co-operate');assert.equal(exact.word,'co-operate');assert.equal(exact.joinedWord,undefined);
+  const joined=await dict.lookup('se-\nquence');assert.equal(joined.joinedWord,'sequence');assert.equal(joined.query,'se-quence');
+  assert.equal((await dict.lookup('two words')).status,'not-found');
 });

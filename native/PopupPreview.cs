@@ -25,6 +25,10 @@ namespace WordLens.Native {
             Render(popup,Path.Combine(directory,"native-speech-help.png"));
           }
         }
+        using (var installer=new Installer("")) {
+          installer.ShowInTaskbar=false;
+          Render(installer,Path.Combine(directory,"native-installer.png"));
+        }
         Protocol.Write(Console.OpenStandardOutput(),new {type="preview",directory=directory}); return 0;
       } catch (Exception error) { Protocol.Write(Console.OpenStandardOutput(),new {type="preview-error",message=error.Message}); return 1; }
     }

@@ -1,7 +1,52 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>WordLens 原页面增强</title><link rel="stylesheet" href="reader.css"><link rel="stylesheet" href="native-help.css"></head>
-<body><header><a class="brand" href="guide.html"><img src="icons/48.png" width="32" height="32" alt="">WordLens</a><span>原页面增强 · Windows</span></header>
-<main class="native-help"><h1>文档保持原样，选中文字就能查。</h1><p>用于 Edge 内置 PDF 和其他不允许网页浮窗的文档页面。无需转换文件，也无需进入文字阅读器。</p>
-<section><h2>一次安装，三种方式</h2><ol><li>先下载本地辅助程序，双击运行。<p><a class="download" href="native/WordLens.Native.exe" download="WordLens.Native.exe">下载 Windows 辅助程序</a></p></li><li>把下方的扩展 ID 粘贴到安装窗口，点击<strong>安装 / 更新</strong>。<p><code id="extension-id"></code> <button id="copy-id" type="button">复制 ID</button></p></li><li>回到插件面板，开启<strong>原页面增强（Windows）</strong>，选择查词模式。<ul><li><strong>选中即查</strong>：选好单词、短语或句子后显示释义。</li><li><strong>快捷键查词</strong>：选中文字后按 <kbd>Alt</kbd> + <kbd>W</kbd>。</li><li><strong>右键查词</strong>：选中文字后，使用可用的 WordLens 右键菜单。</li></ul></li></ol></section>
-<section><h2>连接状态</h2><p id="connection" role="status">正在检查…</p><button id="reconnect" type="button">重新连接</button><p>更新到 1.3.2 时，先关闭“原页面增强”，安装新版辅助程序，再在扩展管理页面重新加载 WordLens，然后开启增强并点击“重新连接”。“已连接”仅表示通信正常；选区读取失败时，面板会显示文字层或选区的具体状态。快捷键被占用时，可以在浏览器的扩展快捷键设置中调整。</p></section>
-<section><h2>读取范围与限制</h2><p>组件只在启用后读取当前前台 Edge、Chrome、PowerPoint 或 WPS 中暴露给 Windows 无障碍接口的选区，不读取整份文档，不使用剪贴板，不记录键盘输入，不随 Windows 开机启动。组件与插件断开后会退出。</p><p>本机仅保留一份覆盖更新的诊断状态（版本、读取结果和计数），不含所选文字、文件名、地址或窗口标题，也不保存查询历史。</p><p>单词与已收录短语仍离线查询；联网翻译开启时，仅将所选文字发送至 MyMemory。本地组件没有网络连接。</p><p>扫描图片、未暴露可选文字的画布、受保护文档或部分 Office / WPS 查看器可能无法提供选区；此时会提示不能取词。右键菜单是否可用由原查看器决定。图片 OCR 不包含在此组件中。</p><p>如需停用，关闭插件面板的“原页面增强”。如需卸载注册，再次运行辅助程序，点击“卸载注册”；不影响原有文档和网页划词。</p></section><p id="notice" role="status"></p></main><script src="native-help.js"></script></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Windows 辅助组件 · WordLens</title><link rel="icon" href="icons/brand.svg">
+  <link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="guide.css"><link rel="stylesheet" href="native-help.css">
+</head>
+<body>
+  <header class="topbar"><div class="shell"><a class="brand" href="guide.html" aria-label="WordLens 使用指南"><img src="icons/brand.svg" width="34" height="34" alt="">WordLens</a><span class="context">Windows 辅助组件</span>
+    <div class="tools">
+      <a href="popup.html" target="_blank" aria-label="查词设置" title="查词设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h4m5 0h7M4 17h7m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="13.5" cy="17" r="2.5"/></svg><span>查词设置</span></a>
+      <a class="btn primary" href="reader.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 17V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M4 20h14a2 2 0 0 0 2-1.5l2-7H6l-3 7q-.4 1.5 1 1.5Z"/></svg>打开文档</a>
+    </div>
+  </div></header>
+  <main class="shell">
+    <section class="hero">
+      <h1>在原页面划词，识别图片英文</h1>
+      <p>用于 Edge 内置 PDF、桌面 PowerPoint 和 WPS 演示。普通网页和阅读器里的文字可以直接划词。</p>
+    </section>
+    <section class="connection-panel">
+      <div><h2>原页面划词</h2><p id="connection" role="status">正在检查连接…</p></div>
+      <button class="secondary" id="reconnect" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 10a8.4 8.4 0 1 0-1.6 7m1.6-13v6h-6"/></svg>重新连接</button>
+    </section>
+    <section class="notes setup">
+      <h2>安装或更新到 1.4.0</h2>
+      <ol>
+        <li><h3>打开安装程序</h3><p>如果之前安装过，先在面板关闭“原页面划词”。下载后从 Windows 文件资源管理器中运行安装程序。</p>
+          <a class="btn primary" href="native/WordLens.Native.exe" download="WordLens.Native.exe"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 9h10m-10 4h6"/></svg>下载 Windows 组件</a></li>
+        <li><h3>登记当前扩展</h3><p>复制下面的扩展 ID，粘贴到安装窗口，点击“安装 / 更新”。</p>
+          <div class="id-line"><code id="extension-id"></code><button type="button" id="copy-id" class="secondary"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5q0-2-2-2H5q-2 0-2 2v9q0 2 2 2"/></svg>复制 ID</button></div><p id="notice" role="status"></p></li>
+        <li><h3>选择使用方式</h3>
+          <p>在 <a href="popup.html" target="_blank">插件面板</a> 开启“原页面划词”，点击“重新连接”。如果只需识别图片，可以保持关闭，直接在阅读器点击“识别本页”。</p>
+          <p>更新扩展文件后，还需要在扩展管理页点击“重新加载”，并刷新原文档。</p></li>
+      </ol>
+    </section>
+    <section class="notes">
+      <h2>取词不准或没有浮窗时</h2>
+      <p>“已连接”表示浏览器能与组件通信。原查看器还需要提供准确的文字选区。先双击单词或拖选英文，再试 <kbd>Alt</kbd> + <kbd>W</kbd>。也可将查词模式改为“复制查词”，重新选中后按 <kbd>Ctrl</kbd> + <kbd>C</kbd>。</p>
+      <p>如果 PDF 复制出的文字也是乱码，或原文是图片，请在 <a href="reader.html">本地阅读器</a> 打开文档，点击“识别本页”。Windows 还需要安装英语光学字符识别功能，它和朗读使用的语音包分开安装。</p>
+      <p>部分受保护文档、画布和旧版 Office 文件无法直接取词。右键模式使用浏览器菜单，会暂停原页面增强。</p>
+    </section>
+    <section class="notes">
+      <h2>数据与停用</h2>
+      <p>普通模式仅尝试读取支持应用的前台选区。复制模式在按下 Ctrl + C 后读取这些应用刚复制的纯文本，不改写剪贴板。组件不记录输入文字。</p>
+      <p>手动识别时，阅读器只把当前页或所含图片的灰度图交给本机 Windows，结果会显示在原文上方。组件没有联网功能。启用联网翻译后，扩展会将需要翻译的所选英文发送给 MyMemory。</p>
+      <p>单份本地连接诊断只保留版本、状态和计数。关闭“原页面划词”即可停用持续取词。要移除登记，重新运行安装程序，点击“卸载注册”。</p>
+    </section>
+  </main>
+  <footer><a href="guide.html">返回使用指南</a> · WordLens 1.4.0</footer>
+  <script src="native-help.js"></script>
+</body>
+</html>

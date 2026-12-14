@@ -47,3 +47,49 @@ test('Bundled PDF.js extracts a real PDF; image-only / empty pages remain empty'
     await task.destroy();
   }
 });
+
+// The two streams describe the same 64 × 32 black-and-white swatch. They are
+// generated test data, independent of the PDF renderer and of any real document.
+function scannedPdf(filter, image) {
+  const stream = Buffer.from(image, 'base64');
+  const commands = 'q 64 0 0 32 0 0 cm /Im Do Q';
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 64 32] /Resources << /XObject << /Im 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /XObject /Subtype /Image /Width 64 /Height 32 /ColorSpace /DeviceGray ' + filter +
+      ' /Length ' + stream.length + ' >>\nstream\n' + stream.toString('latin1') + '\nendstream',
+    '<< /Length ' + commands.length + ' >>\nstream\n' + commands + '\nendstream'
+  ];
+  let file = '%PDF-1.7\n';
+  const offsets = objects.map((value, i) => {
+    const pos = file.length;
+    file += (i + 1) + ' 0 obj\n' + value + '\nendobj\n';
+    return String(pos).padStart(10, '0') + ' 00000 n \n';
+  });
+  const xref = file.length;
+  file += 'xref\n0 6\n0000000000 65535 f \n' + offsets.join('') +
+    'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n';
+  return new Uint8Array(Buffer.from(file,'latin1'));
+}
+
+test('Scan-only PDF pages decode JPEG 2000 and CCITT pixels locally, without WebAssembly', async () => {
+  const pdfjs = await import('../extension/vendor/pdfjs/pdf.mjs');
+  const { createCanvas } = require('@napi-rs/canvas');
+  const wasmUrl = require('node:url').pathToFileURL(require('node:path').resolve(__dirname, '../extension/vendor/pdfjs/wasm') + '/').href;
+  const filters = [
+    ['/Filter /JPXDecode /BitsPerComponent 8',
+      '/0//UQApAAAAAABAAAAAIAAAAAAAAAAAAAAAQAAAACAAAAAAAAAAAAABBwEB/1IADAAAAAEABQQEAAH/XAATQEBISFBISFBISFBISFBISFD/ZAAlAAFDcmVhdGVkIGJ5IE9wZW5KUEVHIHZlcnNpb24gMi41LjT/kAAKAAAAAABQAAH/k9+AIAe5yH/H2gYACbQLx9oMAA4Fx6kiGc/AJCFt7iP1qnePzs/AQDXyPbBcwOYiu7smAEg+xRfH2g4AXvrFMS7/f//Z'],
+    ['/Filter /CCITTFaxDecode /BitsPerComponent 1 /DecodeParms << /K -1 /Columns 64 /Rows 32 /BlackIs1 true >>',
+      'I2DV//////////gAgAg=']
+  ];
+  for (const [filter, image] of filters) {
+    const task = pdfjs.getDocument({ data: scannedPdf(filter, image), wasmUrl, useWasm: false, useWorkerFetch: false, isEvalSupported: false });
+    try {
+      const page = await (await task.promise).getPage(1);
+      const canvas = createCanvas(64, 32), ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport: page.getViewport({scale:1}) }).promise;
+      assert.equal(ctx.getImageData(8,16,1,1).data[0], 0, filter);
+      assert.equal(ctx.getImageData(52,16,1,1).data[0], 255, filter);
+    } finally { await task.destroy(); }
+  }
+});

@@ -1,12 +1,28 @@
 /* Shared, dependency-free lookup logic. */
 (() => {
   'use strict';
-  const DEFAULTS = Object.freeze({ enabled: true, trigger: 'selection', accent: 'en-GB', onlineTranslation: true, lookupMode: 'auto', nativeEnabled: false });
+  const DEFAULTS = Object.freeze({ enabled: true, trigger: 'selection', accent: 'en-GB', onlineTranslation: true, lookupMode: 'auto', nativeEnabled: false, autoSpeak: false });
   const MAX_TEXT_LENGTH = 2000;
+  const LIGATURES = Object.freeze({ 'ﬀ': 'ff', 'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬃ': 'ffi', 'ﬄ': 'ffl', 'ﬅ': 'st', 'ﬆ': 'st' });
+  function expandLigatures(value) { return value.replace(/[ﬀ-ﬆ]/g, character => LIGATURES[character] || character); }
+
+  function cleanSelection(value) {
+    return expandLigatures(value)
+      .replace(/\u00ad[ \t]*\r?\n[ \t]*/g, '')
+      .replace(/[\u00ad\u200b\u200e\u200f\u2060\ufeff]/g, '')
+      .replace(/([A-Za-z])[-‐][ \t]*[\r\n]+[ \t]*(?=[a-z])/g, '$1-')
+      .replace(/[Ａ-Ｚａ-ｚ]/g, letter => String.fromCharCode(letter.charCodeAt(0) - 0xfee0))
+      .trim().replace(/\s+/g, ' ');
+  }
+
+  function stripPunctuation(value) {
+    return value.replace(/[‘’]/g, "'").replace(/[‐‑–]/g, '-')
+      .replace(/^[\s"'“”([{<.,!?;:（【《「『，。！？：；、]+|[\s"'“”\])}>.,!?;:）】》」』，。！？：；、]+$/g, '');
+  }
 
   function normalizeText(value) {
     if (typeof value !== 'string' || value.length > 10000) return null;
-    const text = value.trim().replace(/\s+/g, ' ');
+    const text = cleanSelection(value);
     if (!text || text.length > MAX_TEXT_LENGTH || !/[A-Za-z]/.test(text) || /[<>{}`\u0000-\u0008\u000e-\u001f\u3400-\u9fff]/.test(text)) return null;
     const word = normalizeWord(text);
     if (word) return { text, kind: 'word' };
@@ -17,8 +33,7 @@
   function dictionaryKey(value) {
     const input = normalizeText(value);
     if (!input || input.text.length > 160) return null;
-    const key = input.text.replace(/[‘’]/g, "'").replace(/[‐‑–]/g, '-')
-      .replace(/^[\s"“”([{<.,!?;:]+|[\s"“”\])}>.,!?;:]+$/g, '').toLowerCase();
+    const key = stripPunctuation(input.text).toLowerCase();
     return /^[a-z]+(?:[-' ][a-z]+)*$/.test(key) ? key : null;
   }
 
@@ -46,8 +61,7 @@
 
   function normalizeWord(value) {
     if (typeof value !== 'string' || value.length > 120) return null;
-    const word = value.trim().replace(/[‘’]/g, "'").replace(/[‐‑–]/g, '-')
-      .replace(/^[\s"“”([{<.,!?;:]+|[\s"“”\])}>.,!?;:]+$/g, '');
+    const word = stripPunctuation(cleanSelection(value));
     return word.length <= 64 && /^[A-Za-z]+(?:[-'][A-Za-z]+)*$/.test(word) ? word.toLowerCase() : null;
   }
 
@@ -57,14 +71,15 @@
       trigger: value?.trigger === 'alt' ? 'alt' : 'selection',
       accent: value?.accent === 'en-US' ? 'en-US' : 'en-GB',
       onlineTranslation: typeof value?.onlineTranslation === 'boolean' ? value.onlineTranslation : DEFAULTS.onlineTranslation,
-      lookupMode: ['auto', 'shortcut', 'context'].includes(value?.lookupMode) ? value.lookupMode : 'auto',
-      nativeEnabled: value?.nativeEnabled === true
+      lookupMode: ['auto', 'shortcut', 'context', 'copy'].includes(value?.lookupMode) ? value.lookupMode : 'auto',
+      nativeEnabled: value?.nativeEnabled === true,
+      autoSpeak: value?.autoSpeak === true
     };
   }
 
   function shardKey(word) { return word.slice(0, 2).replace(/[^a-z]/g, '_'); }
   function displayPhonetic(value) {
-    return value ? '/' + value.replace(/^[/\[]|[/\]]$/g, '').replace(/'/g, 'ˈ').replace(/:/g, 'ː') + '/' : '暂无音标';
+    return value ? '/' + value.replace(/^[/\[]|[/\]]$/g, '').replace(/'/g, 'ˈ').replace(/:/g, 'ː').replace(/ә/g, 'ə') + '/' : '暂无音标';
   }
 
   function createDictionary(loadShard, maxCached = 10) {
@@ -83,9 +98,7 @@
       catch (error) { if (cache.get(key) === pending) cache.delete(key); throw error; }
     }
 
-    async function lookup(value) {
-      const query = dictionaryKey(value);
-      if (!query) return { status: 'invalid' };
+    async function resolve(query) {
       let key = query;
       const seen = new Set();
       for (let i = 0; i < 5; i++) {
@@ -102,6 +115,16 @@
         break;
       }
       return { status: 'not-found', query };
+    }
+    async function lookup(value) {
+      const query = dictionaryKey(value);
+      if (!query) return { status: 'invalid' };
+      const exact = await resolve(query);
+      if (exact.status !== 'not-found' || !/^[a-z]{2,}-[a-z]{2,}$/.test(query)) return exact;
+      // A PDF line break can leave a discretionary hyphen. Never displace a
+      // genuine hyphenated headword, and show the joined spelling separately.
+      const joined = await resolve(query.replace('-', ''));
+      return joined.status === 'ok' ? { ...joined, query, joinedWord: joined.query } : exact;
     }
     return { lookup };
   }
