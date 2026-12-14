@@ -30,6 +30,20 @@ namespace WordLens.Native {
       }
       return false;
     }
+    // Some viewers return a whole page rectangle for every selection and do
+    // not implement RangeFromPoint. It cannot identify an individual word.
+    public static bool Plausible(SelectedText selection, SelectionCapture.NativePoint anchor) {
+      if (!Matches(selection.SelectionBounds, selection.PointWithinRange, anchor)) return false;
+      if (selection.PointWithinRange == true || selection.Text == null || selection.Text.Length > 48) return true;
+      foreach (var box in selection.SelectionBounds) {
+        if (box.IsEmpty || box.Width <= 0 || box.Height <= 0) continue;
+        var near = box; near.Inflate(5, 5);
+        if (!near.Contains(new Point(anchor.X, anchor.Y))) continue;
+        if (box.Width <= Math.Max(32, box.Height * (selection.Text.Length + 2)) &&
+            box.Height <= 200 && box.Height <= Math.Max(100, box.Width * 3)) return true;
+      }
+      return false;
+    }
   }
   // The search policy is shared by the real UIA adapter and synthetic provider tests.
   abstract class SelectionNode {
@@ -50,6 +64,8 @@ namespace WordLens.Native {
     public static CaptureResult Find(SelectionNode point, SelectionNode focus, SelectionCapture.NativePoint anchor) {
       var result = new CaptureResult(); var seen = new HashSet<string>(); var clock = Stopwatch.StartNew();
       bool blocked = false, failed = false;
+      var paths = new List<List<SelectionNode>>();
+      var expanded = new HashSet<string>();
       foreach (var start in new[] { point, focus }) {
         if (start == null) continue;
         var path = new List<SelectionNode>(); bool safe = true;
@@ -57,7 +73,10 @@ namespace WordLens.Native {
           for (var node = start; node != null && path.Count < 24; node = node.Parent) {
             // Never fall back to the focused document behind our card.
             if (node.LookupCard) { result.Reason="lookup-card"; return result; }
-            if (node.Blocked) { blocked = true; safe = false; break; }
+            if (node.Blocked) {
+              if (start == point) { result.Reason = "protected"; return result; }
+              blocked = true; safe = false; break;
+            }
             path.Add(node);
           }
         } catch { failed = true; safe = false; }
@@ -65,6 +84,11 @@ namespace WordLens.Native {
         foreach (var node in path) {
           try { if (Probe(node, seen, result, anchor) || result.Reason == "too-long") return result; } catch { failed = true; }
         }
+        paths.Add(path);
+      }
+      // Try both direct providers before enumerating a document tree. A
+      // focused PDF text control can be behind hundreds of layout nodes.
+      foreach (var path in paths) {
         // PDF providers can be descendants of the hit/focused document wrapper.
         // Never search the whole browser window, other tabs, or desktop.
         int documents = 0; bool fallback = false;
@@ -75,16 +99,16 @@ namespace WordLens.Native {
           if (document) documents++; else fallback = true;
           var queue = new Queue<KeyValuePair<SelectionNode, int>>();
           queue.Enqueue(new KeyValuePair<SelectionNode, int>(scope, 0));
-          var expanded = new HashSet<string>();
           while (queue.Count > 0) {
-            if (result.Nodes >= 240 || clock.ElapsedMilliseconds >= 800) { result.Reason = "search-limit"; return result; }
+            if (result.Nodes >= 240 || clock.ElapsedMilliseconds >= 550) { result.Reason = "search-limit"; return result; }
             var item = queue.Dequeue(); var node = item.Key;
             try {
-              if (!expanded.Add(node.Id) || node.Blocked || !node.AtPoint(anchor)) continue;
+              if (!expanded.Add(node.Id) || node.LookupCard || node.Blocked || !node.AtPoint(anchor)) continue;
               if (Probe(node, seen, result, anchor) || result.Reason == "too-long") return result;
               if (item.Value >= 12) continue;
               foreach (var child in node.Children()) {
                 if (queue.Count >= 240) break;
+                if (clock.ElapsedMilliseconds >= 550) { result.Reason = "search-limit"; return result; }
                 queue.Enqueue(new KeyValuePair<SelectionNode, int>(child, item.Value + 1));
               }
             } catch { failed = true; }
@@ -101,7 +125,7 @@ namespace WordLens.Native {
       if (!node.AtPoint(anchor)) return false;
       var selected = node.Read(result);
       if (selected == null) return false;
-      if (!SelectionGeometry.Matches(selected.SelectionBounds, selected.PointWithinRange, anchor)) { result.Rejected++; return false; }
+      if (!SelectionGeometry.Plausible(selected, anchor)) { result.Rejected++; return false; }
       result.Selection = selected; result.Reason = "selected"; return true;
     }
   }
@@ -112,15 +136,18 @@ namespace WordLens.Native {
     [DllImport("user32.dll")] static extern bool GetCursorPos(out NativePoint point);
     [StructLayout(LayoutKind.Sequential)] public struct NativePoint { public int X, Y; }
     public static NativePoint Cursor() { NativePoint point; GetCursorPos(out point); return point; }
-    public static bool IsDocumentApp(IntPtr window) {
+    public static string Source(IntPtr window) {
       uint id; GetWindowThreadProcessId(window, out id);
       try {
         using (var process = Process.GetProcessById((int)id)) {
           string name = process.ProcessName.ToLowerInvariant();
-          return name == "msedge" || name == "chrome" || name == "powerpnt" || name == "wpp";
+          if (name == "msedge" || name == "chrome") return "browser";
+          if (name == "powerpnt" || name == "wpp") return "presentation";
+          return "";
         }
-      } catch { return false; }
+      } catch { return ""; }
     }
+    public static bool IsDocumentApp(IntPtr window) { return Source(window) != ""; }
     sealed class AutomationNode : SelectionNode {
       readonly AutomationElement element, root;
       readonly IntPtr window;
@@ -195,7 +222,12 @@ namespace WordLens.Native {
           if (builder.Length + text.Length > 2000) { result.Reason = "too-long"; return null; }
           builder.Append(text);
         }
-        if (bounds.Length > 0) { x = bounds[0].Left; y = bounds[0].Bottom; }
+        foreach (var box in bounds) {
+          if (box.IsEmpty || box.Width <= 0 || box.Height <= 0) continue;
+          var near = box; near.Inflate(8, 8);
+          if (!near.Contains(new Point(anchor.X, anchor.Y))) continue;
+          x = box.Left; y = box.Bottom; break;
+        }
         string selection = builder.ToString().Trim();
         if (selection.Length == 0 || GetForegroundWindow() != window) return null;
         return new SelectedText { Text = selection, X = x, Y = y, Window = window.ToInt64(), SelectionBounds = bounds, PointWithinRange = pointInside };

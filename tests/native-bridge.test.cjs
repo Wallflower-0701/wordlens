@@ -281,10 +281,13 @@ test('Copy mode reports its trigger and refuses to claim ready when the copy lis
 test('Packaged Windows helper passes its framing, origin, selected-range search and privacy self-tests', { skip: process.platform !== 'win32' }, () => {
   const exe = require('node:path').resolve(__dirname, '../extension/native/WordLens.Native.exe');
   const result = require('node:child_process').spawnSync(exe, ['--self-test'], { windowsHide: true, timeout: 10000 });
-  assert.equal(result.status, 0, result.stderr?.toString()); const length = result.stdout.readUInt32LE();
+  assert.equal(result.status, 0, result.stdout?.subarray(4).toString() || result.stderr?.toString()); const length = result.stdout.readUInt32LE();
   assert.equal(length, result.stdout.length - 4); const message = JSON.parse(result.stdout.subarray(4).toString());
-  assert.equal(message.type, 'self-test'); assert.ok(message.passed >= 29); assert.equal(message.error, undefined);
+  assert.equal(message.type, 'self-test'); assert.ok(message.passed >= 37); assert.equal(message.error, undefined);
   assert.ok(message.selectionChecks.includes('nested-pdf-text-provider'));
+  assert.ok(message.selectionChecks.includes('focused-provider-before-scanning-descendants'));
+  assert.ok(message.selectionChecks.includes('reject-unverified-page-wide-rectangle'));
+  assert.ok(message.popupChecks.includes('manual-speech-without-dictionary-hit'));
   assert.ok(message.selectionChecks.includes('editable-ancestor-never-read'));
   assert.ok(message.selectionChecks.includes('content-free-health-snapshot'));
   assert.ok(message.popupChecks.includes('close-keeps-popup-reusable'));
@@ -300,4 +303,49 @@ test('Packaged Windows helper passes its framing, origin, selected-range search 
   assert.ok(message.gestureChecks.includes('drag-and-fresh-double-click-remain-available'));
   assert.ok(message.gestureChecks.includes('card-window-switch-and-scroll-cancel-gestures'));
   assert.ok(message.gestureChecks.includes('double-click-timestamp-rollover'));
+});
+
+test('OCR waits for an explicit capability, sends only the raster, then closes its isolated port',async()=>{
+  const {recognize,VERSION}=require('../extension/native-bridge.js'),h=harness(),ordinary=h.connect();
+  const job=recognize(h.api,{width:2,height:2,pixels:'AAAABA==',path:'unused',type:'reader-ocr'});
+  const p=h.ports[1];assert.equal(p.sent.length,0);
+  p.onMessage.emit({type:'ready',version:VERSION,readerOcr:true,host:HOST});
+  p.onMessage.emit({type:'ready',version:VERSION,readerOcr:true});
+  assert.deepEqual(p.sent,[{type:'ocr',width:2,height:2,pixels:'AAAABA=='}]);
+  p.onMessage.emit({type:'ocr-result',lines:['Basic Notions']});
+  assert.deepEqual(await job,{status:'ok',lines:['Basic Notions']});
+  assert.equal(p.disconnected,true); assert.equal(ordinary.disconnected,false);
+  assert.equal(h.bridge.status().status,'ready');h.bridge.stop();
+});
+test('OCR rejects invalid sizes, previous helpers, oversized replies, timeouts, and missing English OCR',async()=>{
+  const {recognize,VERSION}=require('../extension/native-bridge.js'),h=harness();
+  for (const width of [0,1.5,5000]) assert.equal((await recognize(h.api,{width,height:1,pixels:'AAAA'})).status,'error');
+  assert.equal(h.ports.length,0);
+  const raster={width:1,height:1,pixels:'AA=='};
+  const unsupported=recognize(h.api,raster);
+  h.ports.at(-1).onMessage.emit({type:'ready',version:'1.3.12'});
+  assert.match((await unsupported).message,/1\.4\.0/); assert.equal(h.ports.at(-1).sent.length,0);
+  const missing=recognize(h.api,raster);const p=h.ports.at(-1);
+  p.onMessage.emit({type:'ready',version:VERSION,readerOcr:true});p.onMessage.emit({type:'ocr-error',code:'language'});
+  assert.match((await missing).message,/光学字符识别/);
+  const large=recognize(h.api,raster,30);const q=h.ports.at(-1);
+  q.onMessage.emit({type:'ready',version:VERSION,readerOcr:true});q.onMessage.emit({type:'ocr-result',lines:['x'.repeat(10001)]});
+  assert.equal((await large).status,'error');assert.equal(q.disconnected,true);
+  assert.match((await recognize(h.api,raster,20)).message,/过长/);
+  assert.equal(h.ports.at(-1).disconnected,true);
+});
+
+test('Help reports the connected capability and version without confusing legacy selection support with image support', t=>{
+  const h=harness(); t.after(()=>h.bridge.stop());
+  const old=h.connect();
+  assert.equal(h.bridge.status().readerOcr,false);
+  assert.equal(h.bridge.status().version,'1.3.12');
+  h.bridge.configure({nativeEnabled:true},true);
+  assert.equal(h.bridge.status().version,undefined);
+  old.onMessage.emit({type:'ready',version:'1.3.12'});
+  h.ports.at(-1).onMessage.emit({type:'ready',host:HOST,version:'1.4.0',readerOcr:true});
+  assert.equal(h.bridge.status().readerOcr,true);
+  assert.equal(h.bridge.status().version,'1.4.0');
+  h.bridge.configure({nativeEnabled:false});
+  assert.equal(h.bridge.status().version,undefined);
 });

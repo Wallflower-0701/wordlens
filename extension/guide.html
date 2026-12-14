@@ -1,27 +1,65 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>开始使用 WordLens</title><link rel="stylesheet" href="ui.css"><link rel="stylesheet" href="guide.css"></head>
-<body class="guide">
-  <header class="site-header"><a class="wordmark" href="guide.html"><img src="icons/48.png" width="32" height="32" alt=""><span>WordLens</span></a><span class="version">划词词典与翻译 / 1.3.12</span></header>
-  <main class="guide-main">
-    <div class="eyebrow"><span></span> A LITTLE CLARITY, EVERY WORD.</div>
-    <h1>让每一个生词，<br>都不打断<span>阅读。</span></h1>
-    <p class="intro">选中单词、短语或句子，释义与中文翻译就在旁边。<br>单词与已收录短语离线查询，整句支持联网翻译。</p>
-    <div class="reading-card">
-      <div class="reading-top"><span>01 / TRY IT HERE</span><span>双击单词，或拖选整句话 ↙</span></div>
-      <p class="reading-text">A little <span id="demo-word">curiosity</span> can turn an ordinary day into a beautiful adventure.</p>
-      <div class="reading-bottom"><span class="hint-dot"></span><span>试试 curiosity、an ordinary day，或选中整句</span><span id="demo-status"></span></div>
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>使用指南 · WordLens</title><link rel="icon" href="icons/brand.svg">
+  <link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="guide.css">
+</head>
+<body>
+  <header class="topbar"><div class="shell"><a class="brand" href="guide.html" aria-label="WordLens 使用指南"><img src="icons/brand.svg" width="34" height="34" alt="">WordLens</a><span class="context">使用指南</span>
+    <div class="tools">
+      <a href="popup.html" target="_blank" aria-label="查词设置" title="查词设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h4m5 0h7M4 17h7m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="13.5" cy="17" r="2.5"/></svg><span>查词设置</span></a>
+      <a class="btn primary" href="reader.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 17V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v1M4 20h14a2 2 0 0 0 2-1.5l2-7H6l-3 7q-.4 1.5 1 1.5Z"/></svg>打开文档</a>
     </div>
-    <section class="steps" aria-label="快速开始">
-      <article><span class="number">01</span><h2>选词，也可以选句</h2><p>双击单词，或拖选英文短语、句子。每次最多 2000 个字符。</p></article>
-      <article><span class="number">02</span><h2>看释义，听朗读</h2><p>点击扬声器朗读英文，也可在面板“阅读偏好”开启“单词自动朗读”。默认关闭；短语和句子仍手动朗读。</p></article>
-      <article><span class="number">03</span><h2>继续读下去</h2><p>点击空白或按 Esc 关闭。在工具栏面板中可切换 Alt + 选中模式。</p></article>
+  </div></header>
+  <main class="shell">
+    <section class="hero">
+      <h1>选一段英文，试试划词</h1>
+      <p>双击单词，或拖选短语和句子。点击卡片上的“朗读”听发音，按 Esc 关闭。</p>
     </section>
-    <section class="notes"><h2>保留原页面与排版查词</h2><p>在插件面板选择<strong>选中即查、快捷键查词、右键查词</strong>。快捷键默认 Alt + W。</p><p>Edge 内置 PDF 等受内容脚本限制的页面，可安装 Windows 辅助组件并开启<strong>原页面增强</strong>。无需转换文档，也无需使用文字阅读器。已由用户在 Edge 原版 PDF 中验证；其他查看器取决于其选区支持情况。<a href="native-help.html">原页面增强安装 / 使用帮助 ↗</a></p></section><section class="notes" id="documents"><h2>在本地 PPT、PDF 和 Word 里划词</h2><p>点击插件面板的<strong>打开本地文档</strong>，在阅读器中选择 PPTX、PDF、DOCX 或文本文件，再双击单词或拖选短语、句子。PPTX 和 PDF 支持翻页。<a href="reader.html">打开阅读器 ↗</a></p><p>文档在本机提取文字，不上传整份文件，也不修改原文件。阅读器提供文字阅读版，图片、复杂公式和原排版可能无法保留。扫描页需要先识别文字；旧版 .ppt / .doc 请先另存为 .pptx / .docx 或含文字的 PDF。单文件最大 50 MB，PPTX / PDF 最多 2000 页，暂不支持加密文件。</p><p>Windows 可开启原页面增强在 Edge 内置 PDF 中查词；其他查看器若未暴露选区，可选择文字阅读器。原页面如提供扩展右键菜单，也可选中文字后选择<strong>用 WordLens 查词 / 翻译所选文字</strong>。阅读器通过文件选择打开文档，无需开启文件 URL 访问。</p></section>
-    <section class="notes"><h2>装好或更新后，记得刷新网页</h2><p>本地 HTML（file:///）需要在扩展详情中开启“允许访问文件 URL”，然后刷新文件页面。面板会显示文件访问是否开启，并提供扩展详情入口。</p><p>把扩展固定到工具栏，可以随时手动查询或暂停划词。在面板中可关闭“联网翻译”；关闭后只查询离线词典。</p><p>整句和未收录短语通过 <a href="https://mymemory.translated.net/doc/spec.php" target="_blank" rel="noreferrer">MyMemory</a> 翻译，仅发送选中的文字，无需 API Key，有免费使用限额。不保存查词或翻译历史。</p><p>浏览器设置页和扩展商店无法注入浮窗；可用面板手动查询。输入框与编辑器中的选择不会触发。</p><p>离线释义和音标来自 <a href="https://github.com/skywind3000/ECDICT" target="_blank" rel="noreferrer">ECDICT</a>。短语音标仅在词典有标注时显示；句子提供翻译和英语朗读。发音使用本地英语语音包。</p></section>
-    <section class="notes" id="speech-help"><h2>没有识别到本地英语语音？</h2><p>在 Windows 打开<strong>设置 → 时间和语言 → 语音 → 管理语音 → 添加语音</strong>，选择<strong>英语（美国）</strong>或<strong>英语（英国）</strong>，等待下载完成。不同 Windows 版本的按钮名称可能略有不同。</p><p>安装完成后，彻底退出并重新打开 Edge / Chrome，再在插件面板点击“重新检查”和“测试发音”。如果浏览器仍在后台运行，可在任务栏通知区域退出浏览器，或重启电脑后再试。</p><p>电脑上已有 Microsoft Zira Desktop，也可能仍需添加这里的英语语音：旧版桌面语音不一定出现在浏览器使用的现代语音列表中。只安装英语键盘、显示语言或语音识别，也不等于已安装英语<strong>文本转语音</strong>。</p><p>插件只使用本地英语语音。检查未通过时，不会改用中文语音或自动发送文字给在线语音服务。参考 <a href="https://support.microsoft.com/en-us/accessibility/windows/narrator/appendix-a-supported-languages-and-voices" target="_blank" rel="noreferrer">微软语音安装说明</a>。</p></section>
+    <section class="sample">
+      <div class="label"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 4 11 21l3-7 7-3Z"/></svg><span id="demo-status">选中示例里的英文</span></div>
+      <p lang="en" class="reading-text">A little <span id="demo-word">curiosity</span> can turn an ordinary day into a beautiful adventure.</p>
+      <div class="example-note">试试 <strong>curiosity</strong> 或 <strong>an ordinary day</strong>，每次最多选 2000 个字符。</div>
+    </section>
+    <section id="files">
+      <h2>在哪里阅读</h2>
+      <div class="cards">
+        <article><span class="icon-tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 6C9 4 6 4 2 4v15c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2v15"/></svg></span><h3>网页与本地 HTML</h3>
+          <p>安装或更新扩展后刷新原页面。直接打开本地 HTML 时，需在扩展详情中开启“允许访问文件 URL”。</p>
+          <a href="popup.html" target="_blank">检查文件权限 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 18 12-12M7 6h11v11"/></svg></a></article>
+        <article><span class="icon-tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm8 0v6h5M9 13h6m-6 4h4"/></svg></span><h3>本地文档和图片</h3>
+          <p>拖入 PDF、课件、Word、电子书或图片。PDF 保留原排版，其他文档以文字为主。图片可用 Windows 组件识别英文。</p>
+          <a href="reader.html">进入阅读器 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></article>
+        <article><span class="icon-tile"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 9h10m-10 4h6"/></svg></span><h3>Edge 内置 PDF 与 PPT</h3>
+          <p>安装辅助组件并开启“原页面划词”。取词不准时试试复制查词。若复制也乱码，改用阅读器打开原文件。</p>
+          <a href="native-help.html">Windows 安装帮助 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></article>
+      </div>
+    </section>
+    <section id="documents" class="notes">
+      <h2>文件兼容性</h2>
+      <p>在阅读器选择文件无需授权访问文件 URL。单个文件不超过 50 MB，PDF 或课件最多 2000 页。加密文件请先另存为未加密副本。</p>
+      <dl>
+        <dt>PDF 与图片</dt><dd>PDF 可切换原排版与文字版。扫描页、编码异常的 PDF、PNG、JPEG、WebP 等图片可以点击“识别本页”，再选中识别结果。识别结果请对照原图核对。</dd>
+        <dt>演示文稿</dt><dd>PPTX、PPTM、PPSX、PPSM、ODP 和部分旧版 PPT / PPS 可逐张读文字。部分 PPTX 课件还可识别内嵌图片。需要保留图表、公式与布局时，建议先导出 PDF。</dd>
+        <dt>文字与表格</dt><dd>支持 DOCX、DOCM、部分旧版 DOC、ODT、XLSX、XLSM、ODS、CSV 和 TSV。DOCX 和 DOCM 的内嵌图片可从页码菜单选择识别。表格提取已有内容，公式只读已保存的结果。旧版 XLS 请先另存为 XLSX 或 CSV。</dd>
+        <dt>网页与电子书</dt><dd>HTML、EPUB 提取正文。TXT、Markdown、字幕等按文本阅读。扩展不会运行文档里的脚本和宏。</dd>
+      </dl>
+    </section>
+    <section id="speech-help" class="notes">
+      <h2>朗读与自动发音</h2>
+      <p>打开面板的“单词自动朗读”后，查到单词就会发音。默认关闭，短语和句子始终手动朗读。</p>
+      <p>没有声音时，在 Windows 设置的“时间和语言”中找到“语音”，为英语添加<strong>文本转语音</strong>。安装后退出并重新打开浏览器，在“发音、翻译与文件权限”里重新检查并测试朗读。</p>
+      <p>只使用浏览器提供的本地英语语音。<a href="https://support.microsoft.com/en-us/accessibility/windows/narrator/appendix-a-supported-languages-and-voices" target="_blank" rel="noreferrer">微软语音安装说明 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 18 12-12M7 6h11v11"/></svg></a></p>
+    </section>
+    <section class="notes">
+      <h2>查询与隐私</h2>
+      <p>释义与音标来自 <a href="https://github.com/skywind3000/ECDICT" target="_blank" rel="noreferrer">ECDICT</a>。单词和已收录短语可以离线查。音标以词典标注为准，整句提供翻译和朗读。</p>
+      <p>联网翻译开启时，未收录的短语和句子会将选中的英文发送给 <a href="https://mymemory.translated.net/doc/spec.php" target="_blank" rel="noreferrer">MyMemory</a>，服务有使用限额。阅读敏感内容时可先关闭联网翻译。扩展不保存长期查询历史。</p>
+      <p>如果网页不允许浮窗，或选区在输入框和编辑器内，可手动粘贴到面板查询。快捷键默认是 <kbd>Alt</kbd> + <kbd>W</kbd>。</p>
+    </section>
   </main>
-  <footer class="site-footer"><span>WORDLENS · READ WITH CURIOSITY</span><span>本地词典优先 · 联网翻译可关闭 · 不保存历史</span></footer>
+  <footer>WordLens 1.4.0</footer>
   <script src="core.js"></script><script src="content.js"></script><script src="guide.js"></script>
 </body>
 </html>

@@ -9,17 +9,18 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("WordLens 原页面划词辅助")]
-[assembly: AssemblyVersion("1.3.12.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
 
 namespace WordLens.Native {
   static class Program {
+    public const string Version = "1.4.0";
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [STAThread] static int Main(string[] args) {
       SetProcessDPIAware(); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
       if (args.Length == 1 && args[0] == "--self-test") return SelfTests.Run();
       if (args.Length == 2 && args[0] == "--render-preview") return PopupPreview.Run(args[1]);
       if (args.Length == 2 && args[0] == "--install-user") {
-        try { Installer.Install(args[1]); Protocol.Write(Console.OpenStandardOutput(), new { type = "installed", version = "1.3.12", scope = "current-user" }); return 0; }
+        try { Installer.Install(args[1]); Protocol.Write(Console.OpenStandardOutput(), new { type = "installed", version = Version, scope = "current-user" }); return 0; }
         catch (Exception error) { Protocol.Write(Console.OpenStandardOutput(), new { type = "install-error", message = error.Message }); return 1; }
       }
       if (args.Length > 0 && (args[0] == "--test-host" || Installer.AllowedOrigin(args[0]))) {
@@ -41,7 +42,7 @@ namespace WordLens.Native {
       public UIntPtr Extra;
     }
     readonly Stream output = Console.OpenStandardOutput();
-    readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 70 };
+    readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 45 };
     Popup popup;
     readonly bool diagnostic;
     string mode = "context", trigger = "selection", request = "";
@@ -58,27 +59,30 @@ namespace WordLens.Native {
     uint copySequence;
     DateTime copyDeadline;
     long generation;
-    DateTime captureAt;
+    DateTime captureAt, lastGestureAt;
+    IntPtr gestureWindow;
+    SelectionCapture.NativePoint gesturePoint;
+    bool altPressed;
     IntPtr captureWindow;
     SelectionCapture.NativePoint capturePoint;
     int attempts;
     DateTime busySince;
     DateTime hookChecked;
     bool slowReported;
+    bool configured, recognitionStarted;
     public Host(bool diagnosticMode) {
       diagnostic = diagnosticMode;
       ShowInTaskbar = false; FormBorderStyle = FormBorderStyle.FixedToolWindow; Opacity = 0; Size = new Size(1, 1);
       popup = new Popup(Send, () => ClearSelection(true));
       var handle = Handle;
       BeginInvoke((Action)(() => {
-        Hide(); timer.Tick += Tick; timer.Start();
+        Hide(); timer.Tick += Tick;
         hookCallback = MouseInput; keyboardCallback = KeyboardInput;
-        RefreshHook();
         new Thread(ReadLoop) { IsBackground = true, Name = "WordLens native input" }.Start();
-        Send(new { type = "ready", version = "1.3.12", host = Installer.HostName, selectedTextOnly = true, clipboard = "copy-mode-only", automatic = mouseHook != IntPtr.Zero });
-        Report("ready", mouseHook == IntPtr.Zero ? "hook-unavailable" : "", null);
+        Send(new { type = "ready", version = Program.Version, host = Installer.HostName, selectedTextOnly = true,
+          clipboard = "copy-mode-only", readerOcr = true, automatic = true });
       }));
-      FormClosed += delegate { alive = false; timer.Stop(); if (mouseHook != IntPtr.Zero) UnhookWindowsHookEx(mouseHook); if (keyboardHook!=IntPtr.Zero) UnhookWindowsHookEx(keyboardHook); if (copyListening) CopySelection.RemoveClipboardFormatListener(Handle); popup.Dispose(); if (!diagnostic) NativeStatus.Write(NativeStatus.Snapshot("disconnected", "", mode, 0, 0, 0)); };
+      FormClosed += delegate { alive = false; timer.Stop(); if (mouseHook != IntPtr.Zero) UnhookWindowsHookEx(mouseHook); if (keyboardHook!=IntPtr.Zero) UnhookWindowsHookEx(keyboardHook); if (copyListening) CopySelection.RemoveClipboardFormatListener(Handle); popup.Dispose(); if (configured && !diagnostic) NativeStatus.Write(NativeStatus.Snapshot("disconnected", "", mode, 0, 0, 0)); };
     }
     protected override void SetVisibleCore(bool value) { base.SetVisibleCore(false); }
     void ClearSelection(bool notify) {
@@ -88,7 +92,7 @@ namespace WordLens.Native {
     }
     void RefreshHook() {
       if (mouseHook != IntPtr.Zero) UnhookWindowsHookEx(mouseHook);
-      mouseHook = SetWindowsHookEx(14, hookCallback, GetModuleHandle(null), 0);
+      mouseHook = mode == "context" ? IntPtr.Zero : SetWindowsHookEx(14, hookCallback, GetModuleHandle(null), 0);
       if (keyboardHook!=IntPtr.Zero) { UnhookWindowsHookEx(keyboardHook); keyboardHook=IntPtr.Zero; }
       if (mode=="copy") keyboardHook=SetWindowsHookEx(13,keyboardCallback,GetModuleHandle(null),0);
       hookChecked = DateTime.UtcNow;
@@ -122,13 +126,21 @@ namespace WordLens.Native {
         var point = mouse.Point;
         var window = SelectionCapture.GetForegroundWindow();
         bool insidePopup = !popup.IsDisposed && popup.Visible && popup.Bounds.Contains(point.X, point.Y);
-        if (kind == 0x201) gesture.Press(window, point, insidePopup);
+        if (kind == 0x201) {
+          gesture.Press(window, point, insidePopup);
+          altPressed = SelectionCapture.GetAsyncKeyState(0x12) < 0;
+        }
         if (kind == 0x20a) gesture.Reset();
         bool selected = kind == 0x202 && gesture.Release(window, point, mouse.Time, insidePopup);
+        bool withAlt = altPressed || SelectionCapture.GetAsyncKeyState(0x12) < 0;
         try { BeginInvoke((Action)(() => {
+          if (kind == 0x201 || kind == 0x20a) gestureWindow = IntPtr.Zero;
           if (insidePopup) return;
           if (kind == 0x201 || kind == 0x20a) ClearSelection(true);
-          if (selected && mode == "auto") Schedule(false, window, point);
+          if (selected && (mode == "auto" || mode == "shortcut")) {
+            gestureWindow = window; gesturePoint = point; lastGestureAt = DateTime.UtcNow;
+            if (mode == "auto" && (trigger != "alt" || withAlt)) Schedule(false, window, point);
+          }
         })); } catch { }
       }
       return CallNextHookEx(mouseHook, code, message, data);
@@ -152,36 +164,52 @@ namespace WordLens.Native {
     void Message(Dictionary<string, object> message) {
       if (!alive || popup.IsDisposed) return;
       string type = StringValue(message, "type");
+      // OCR uses a separate, one-shot channel. No clipboard, keyboard or
+      // mouse listener is armed on that connection, even during recognition.
+      if (recognitionStarted) return;
+      if (type == "ocr") {
+        if (configured) { Send(PageOcr.Error("channel")); return; }
+        recognitionStarted = true;
+        Task.Run(() => PageOcr.Recognize(message)).ContinueWith(task => {
+          try { BeginInvoke((Action)(() => Send(task.IsFaulted ? PageOcr.Error("unavailable") : task.Result))); } catch { }
+        });
+        return;
+      }
       if (type == "configure") {
-        gesture.Reset();
+        configured = true; timer.Start();
+        gesture.Reset(); gestureWindow = IntPtr.Zero;
         string next = StringValue(message, "mode"); mode = next == "auto" || next == "shortcut" || next=="copy" ? next : "context";
         trigger = StringValue(message, "trigger") == "alt" ? "alt" : "selection";
         ClearSelection(false);
         if (copyListening) { CopySelection.RemoveClipboardFormatListener(Handle); copyListening=false; }
         if (mode=="copy") copyListening=CopySelection.AddClipboardFormatListener(Handle);
         RefreshHook();
-        Send(new { type = "configured", mode = mode, copyAvailable=copyListening && keyboardHook!=IntPtr.Zero });
+        Send(new { type = "configured", mode = mode, automatic = mouseHook != IntPtr.Zero, copyAvailable=copyListening && keyboardHook!=IntPtr.Zero });
         Report("configured", "", null);
-      } else if (type == "capture") { if (mode=="copy") Report("no-selection","copy-required",null); else Schedule(true); }
-      else if (type == "dismiss") ClearSelection(false);
-      else if (type == "result" && StringValue(message, "requestId") == request) { popup.Render(message); Report("shown", "", null); }
+      } else if (type == "capture" && configured && mode != "context") { if (mode=="copy") Report("no-selection","copy-required",null); else Schedule(true); }
+      else if (type == "dismiss") { gestureWindow = IntPtr.Zero; ClearSelection(false); }
+      else if (type == "result" && request.Length > 0 && StringValue(message, "requestId") == request) {
+        if (SelectionCapture.GetForegroundWindow() != captureWindow) { ClearSelection(true); return; }
+        popup.Render(message); Report("shown", "", null);
+      }
       else if (type == "speech-status" && StringValue(message, "requestId") == request) popup.Note(StringValue(message, "message"));
     }
     void Schedule(bool manual) {
-      Schedule(manual, SelectionCapture.GetForegroundWindow(), SelectionCapture.Cursor());
+      var window = SelectionCapture.GetForegroundWindow();
+      bool recent = manual && window == gestureWindow && DateTime.UtcNow - lastGestureAt < TimeSpan.FromSeconds(6);
+      Schedule(manual, window, recent ? gesturePoint : SelectionCapture.Cursor());
     }
     void Schedule(bool manual, IntPtr window, SelectionCapture.NativePoint point) {
       if (!SelectionCapture.IsDocumentApp(window)) { if (manual) Send(new { type = "capture-empty", reason = "foreground" }); return; }
-      if (!manual && trigger == "alt" && SelectionCapture.GetAsyncKeyState(0x12) >= 0) return;
-      generation++; captureWindow = window; capturePoint = point; captureManual = manual; attempts = 0;
-      captureAt = DateTime.UtcNow.AddMilliseconds(manual ? 20 : 130); pending = true;
+      ClearSelection(true); captureWindow = window; capturePoint = point; captureManual = manual; attempts = 0;
+      captureAt = DateTime.UtcNow.AddMilliseconds(manual ? 15 : 85); pending = true;
     }
     void Tick(object sender, EventArgs e) {
       if (!alive) { Close(); return; }
       if (copyPending) {
         if (SelectionCapture.GetForegroundWindow()!=captureWindow || CopySelection.GetClipboardSequenceNumber()!=copySequence) copyPending=false;
         else {
-          string text; string reason=CopySelection.Read(Handle,out text);
+          string text; string reason=CopySelection.Read(Handle,captureWindow,copySequence,out text);
           if (reason!="busy" || DateTime.UtcNow>=copyDeadline) {
             copyPending=false;
             if (reason=="selected") ShowSelected(new SelectedText {Text=text,X=capturePoint.X,Y=capturePoint.Y,Window=captureWindow.ToInt64()},null);
@@ -190,11 +218,15 @@ namespace WordLens.Native {
         }
       }
       // Windows may silently remove a slow low-level hook. Renew it on the UI thread.
+      if (mode == "context") return;
       if ((DateTime.UtcNow - hookChecked).TotalSeconds >= 20) RefreshHook();
       if (popup.IsDisposed) { generation++; pending = false; request = ""; popup = new Popup(Send, () => ClearSelection(true)); }
       var point = SelectionCapture.Cursor(); bool inside = popup.Visible && popup.Bounds.Contains(point.X, point.Y);
       bool escape = SelectionCapture.GetAsyncKeyState(0x1b) != 0;
-      if ((escape && (popup.Visible || pending || busy || request != "")) || (popup.Visible && !inside && SelectionCapture.GetForegroundWindow() != captureWindow)) ClearSelection(true);
+      if (gestureWindow != IntPtr.Zero && (escape || gestureWindow != SelectionCapture.GetForegroundWindow() ||
+          DateTime.UtcNow - lastGestureAt >= TimeSpan.FromSeconds(6))) gestureWindow = IntPtr.Zero;
+      if ((escape && (popup.Visible || pending || busy || request != "")) ||
+          ((pending || request.Length > 0) && !inside && SelectionCapture.GetForegroundWindow() != captureWindow)) ClearSelection(true);
       if (busy && !slowReported && (DateTime.UtcNow - busySince).TotalSeconds >= 4) { slowReported = true; Report("no-selection", "provider-timeout", null); }
       if (!pending || busy || DateTime.UtcNow < captureAt) return;
       pending = false; busy = true; busySince = DateTime.UtcNow; slowReported = false; attempts++;
@@ -219,7 +251,7 @@ namespace WordLens.Native {
     void ShowSelected(SelectedText selected,CaptureResult captured) {
       request=Guid.NewGuid().ToString("N"); popup.Prepare(request,selected);
       Report("selected","",captured);
-      Send(new {type="selection",requestId=request,text=selected.Text,sourceWindow=selected.Window});
+      Send(new {type="selection",requestId=request,text=selected.Text,source=SelectionCapture.Source(captureWindow)});
     }
   }
 }

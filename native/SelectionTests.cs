@@ -101,8 +101,25 @@ namespace WordLens.Native {
       Check(result.Nodes <= 240 && result.Reason == "search-limit", "Bounded search");
       passed.Add("bounded-provider-search");
 
+      var focused = new Node { Provider = true, Text = "inertia" };
+      result = SelectionSearch.Find(large, focused, Anchor);
+      Check(result.Selection != null && result.Selection.Text == "inertia" && result.Nodes == 2, "Focused provider starved by deep tree");
+      passed.Add("focused-provider-before-scanning-descendants");
+
+      var full = new Node { Provider = true, Text = "stale", ContainsCaret = null, Bounds = new[] { new Rect(0,0,960,1300) } };
+      result = SelectionSearch.Find(full, null, Anchor);
+      Check(result.Selection == null && result.Reason == "selection-mismatch", "Page-sized selection accepted without range evidence");
+      full.Bounds = new[] { new Rect(115,228,44,16) };
+      Check(SelectionSearch.Find(full, null, Anchor).Selection != null, "Word-sized provider without caret rejected");
+      passed.Add("reject-unverified-page-wide-rectangle");
+      var hidden = new Node { Password = true, Provider = true, Text = "private" };
+      result = SelectionSearch.Find(hidden, focused, Anchor);
+      Check(result.Selection == null && result.Reason == "protected" && hidden.Reads == 0, "Blocked hit leaked focus selection");
+      passed.Add("protected-hit-no-focus-fallback");
+
       Check(SelectionTiming.Retry("no-selection", 1) && SelectionTiming.Retry("no-selection", 2) && !SelectionTiming.Retry("no-selection", 3)
-        && SelectionTiming.Retry("selection-mismatch", 4) && !SelectionTiming.Retry("selection-mismatch", 5)
+        && SelectionTiming.Retry("selection-mismatch", 2) && !SelectionTiming.Retry("selection-mismatch", 3)
+        && !SelectionTiming.Retry("protected", 1) && !SelectionTiming.Retry("lookup-card", 1) && !SelectionTiming.Retry("search-limit", 1)
         && !SelectionTiming.Retry("foreground", 1) && !SelectionTiming.Retry("too-long", 1), "Retry limits");
       passed.Add("transient-selection-retry-limits");
 

@@ -177,3 +177,66 @@ test('An HTML speaker click long after lookup keeps the web card and dismisses d
     assert.equal(p.sent.at(-1).type,'result');assert.equal(p.sent.at(-1).result.query,'basic');
   }
 });
+
+test('Only the top-level reader can send raster data and OCR does not enable automatic selection',async()=>{
+  const h=await background({nativeEnabled:false}), url='chrome-extension://test/reader.html';
+  const payload={type:'reader-ocr',width:1,height:1,pixels:'AA=='};
+  for (const sender of [{id:'other',url},{id:'test',url,frameId:2},{id:'test',url:'https://example.org/reader.html'},
+    {id:'test',url:url+'.invalid'},{id:'test',url:'chrome-extension://test/guide.html'}]) {
+    assert.equal(await h.dispatch(payload,sender),undefined);
+  }
+  assert.equal(h.ports.length,0);
+  const reply=h.dispatch(payload,{id:'test',url:url+'#current',frameId:0});
+  const channel=h.ports[0];await channel.onMessage.emit({type:'ready',version:'1.4.0',readerOcr:true});
+  assert.equal(channel.sent.length,1);assert.equal(channel.sent[0].type,'ocr');
+  await channel.onMessage.emit({type:'ocr-result',lines:['Example']});
+  assert.equal((await reply).lines[0],'Example');
+  assert.equal((await h.dispatch({type:'native-status'},{id:'test',url})).status,'disabled');
+});
+test('An extension reader handles Alt+W even if the tab URL is unavailable, with no native fallback',async()=>{
+  for (const url of [undefined,'chrome-extension://test/reader.html','chrome-extension://test/guide.html#sample']) {
+    const h=await background();
+    h.chrome.tabs.query=async()=>[{id:5,url}];
+    let calls=0;h.chrome.runtime.sendMessage=async msg=>{calls++;assert.equal(msg.tabId,5);assert.equal(msg.type,'lookup-in-reader');return {status:'handled'};};
+    await h.chrome.commands.onCommand.emit('lookup-selection');
+    assert.equal(calls,1);assert.equal(h.windows.length,0);
+  }
+});
+test('Switching tabs between a command and a late page reply prevents capture in the next tab',async t=>{
+  const h=await background({nativeEnabled:true,lookupMode:'shortcut'});
+  t.after(()=>h.chrome.storage.onChanged.emit({settings:{newValue:{}}},'local'));
+  const p=h.ports[0];await p.onMessage.emit({type:'ready',version:'1.4.0'});
+  let release; h.chrome.tabs.sendMessage=()=>new Promise(resolve=>{release=resolve});
+  const handling=h.chrome.commands.onCommand.emit('lookup-selection');await tick();
+  await h.chrome.tabs.onActivated.emit({tabId:8});release();await handling;
+  assert.equal(p.sent.filter(m=>m.type==='capture').length,0);assert.equal(h.windows.length,0);
+});
+test('A loading active tab invalidates native speech and pending results, not a background tab reload',async t=>{
+  const h=await background({nativeEnabled:true,autoSpeak:true});
+  t.after(()=>h.chrome.storage.onChanged.emit({settings:{newValue:{}}},'local'));
+  const p=h.ports[0];await p.onMessage.emit({type:'ready',version:'1.4.0'});
+  let unblock;h.chrome.tabs.sendMessage=()=>new Promise(resolve=>{unblock=resolve});
+  await p.onMessage.emit({type:'selection',requestId:'a'.repeat(32),text:'inertia'});await tick();
+  await h.chrome.tabs.onUpdated.emit(4,{status:'loading'},{active:false});
+  assert.equal(p.sent.some(m=>m.type==='dismiss'),false);
+  await h.chrome.tabs.onUpdated.emit(7,{status:'loading'},{active:true});unblock();await tick();
+  assert.equal(p.sent.at(-1).type,'dismiss');assert.deepEqual(h.spoken,[]);assert.equal(p.sent.some(m=>m.type==='result'),false);
+});
+test('A foreground presentation still works when the browser last had its internal reader active',async t=>{
+  const h=await background({nativeEnabled:true});
+  t.after(()=>h.chrome.storage.onChanged.emit({settings:{newValue:{}}},'local'));
+  h.chrome.tabs.query=async()=>[{id:7,url:'chrome-extension://test/reader.html'}];
+  const p=h.ports[0];await p.onMessage.emit({type:'ready',version:'1.4.0'});
+  await p.onMessage.emit({type:'selection',requestId:'a'.repeat(32),source:'presentation',text:'sequence'});
+  for(let i=0;i<50&&!p.sent.some(m=>m.type==='result');i++)await new Promise(r=>setTimeout(r,10));
+  assert.equal(p.sent.at(-1).result.selected,'sequence');
+});
+test('Offline phrase, unknown sentence and unknown word use their own exact result paths',async()=>{
+  const h=await background({onlineTranslation:false});
+  const check=word=>h.dispatch({type:'lookup',word},{id:'test',url:'chrome-extension://test/popup.html'});
+  const phrase=await check('take care of');
+  assert.equal(phrase.kind,'phrase');assert.match(phrase.definitions.join(' '),/照顾/);
+  const sentence=await check('A sequence is a list of numbers arranged in a particular order.');
+  assert.equal(sentence.status,'offline-only');assert.match(sentence.message,/联网翻译/);
+  assert.equal((await check('xyzzywordlens')).status,'not-found');
+});

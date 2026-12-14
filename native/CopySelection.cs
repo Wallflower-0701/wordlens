@@ -33,10 +33,11 @@ namespace WordLens.Native {
       uint source,target; GetWindowThreadProcessId(owner,out source); GetWindowThreadProcessId(foreground,out target);
       return source!=0 && source==target;
     }
-    public static string Read(IntPtr host, out string text) {
+    public static string Read(IntPtr host, IntPtr expected, uint sequence, out string text) {
       text=null;
       if (!OpenClipboard(host)) return "busy";
       try {
+        if (SelectionCapture.GetForegroundWindow()!=expected || GetClipboardSequenceNumber()!=sequence || !OwnedBy(expected)) return "copy-empty";
         var memory=GetClipboardData(13); // CF_UNICODETEXT only
         if (memory==IntPtr.Zero) return "copy-empty";
         ulong bytes=GlobalSize(memory).ToUInt64();

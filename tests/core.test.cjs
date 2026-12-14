@@ -117,3 +117,19 @@ test('translation chunking respects UTF-8 limits and preserves punctuation and c
     assert.equal(parts.join('').replace(/\s/g, ''), text.replace(/\s/g, ''));
   }
 });
+
+test('Bilingual punctuation, typographic characters, full-width letters and soft hyphens normalize consistently',()=>{
+  assert.equal(core.dictionaryKey('（Ｂａｓｉｃ）'),'basic');
+  assert.equal(core.dictionaryKey('【ﬁnd】'),'find');
+  assert.equal(core.dictionaryKey('in\u200ber\u00adtia'),'inertia');
+  assert.equal(core.dictionaryKey('se\u00ad\r\n  quence'),'sequence');
+  assert.equal(core.dictionaryKey('well‑known'),'well-known');
+  assert.equal(core.dictionaryKey('oﬃce'),'office');
+  assert.equal(core.displayPhonetic("['sә:]"),'/ˈsəː/');
+});
+test('A real hyphenated entry wins and an unlisted line-break compound shows the joined spelling',async()=>{
+  const dict=core.createDictionary(async()=>({'co-operate':['co-operate','','合作'],'cooperate':['cooperate','','协作'], 'sequence':['sequence','','序列']}));
+  const exact=await dict.lookup('co-operate');assert.equal(exact.word,'co-operate');assert.equal(exact.joinedWord,undefined);
+  const joined=await dict.lookup('se-\nquence');assert.equal(joined.joinedWord,'sequence');assert.equal(joined.query,'se-quence');
+  assert.equal((await dict.lookup('two words')).status,'not-found');
+});

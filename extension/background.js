@@ -17,40 +17,58 @@ const translator = WordLensTranslation.createTranslator();
 const speech = WordLensSpeech.createSpeech(chrome.tts, chrome.runtime);
 let recentPageLookup = null;
 // A port belongs to one live document, including subframes, and is released on
-// card close or navigation. Broadcast replies can be won by an unrelated frame.
+// a fresh selection gesture or navigation. A close click still belongs to
+// the current session and must not re-trigger a native card.
 const pageCards = new Set();
+let activeTab = null, navigation = 0;
 let webOwnerTab = null;
 const nativeBridge = WordLensNative.createBridge({ api: chrome, core: WordLensCore, lookup: lookupText, speak,
   recent: async text => {
     const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
     if ([...pageCards].some(port => port.sender.tab.id === tab?.id)) return true;
-    if (tab?.url?.split(/[?#]/)[0] === chrome.runtime.getURL('reader.html')) return true;
+    if (isReadingPage(tab?.url)) return true;
     if (tab?.id !== undefined) {
       try {
         // The card may have been open for minutes before its speaker is used.
         // Ask the live page rather than extending a query-time grace period.
         const card = await chrome.tabs.sendMessage(tab.id, { type: 'page-card-state' });
-        if (card?.visible === true) return true;
+        if (card?.visible === true || card?.handled === true) return true;
       } catch { /* Protected viewers have no content script; use native lookup. */ }
     }
     if (!recentPageLookup || !text || Date.now() - recentPageLookup.time > 900 || recentPageLookup.text.toLowerCase() !== text.toLowerCase()) return false;
     return tab?.id === recentPageLookup.tab;
   }
 });
+function isReadingPage(url) {
+  const page = url?.split(/[?#]/)[0];
+  return page === chrome.runtime.getURL('reader.html') || page === chrome.runtime.getURL('guide.html');
+}
 function claimWebTab(tabId) {
-  webOwnerTab = tabId;
+  activeTab = webOwnerTab = tabId;
   nativeBridge.setWebOwned(true);
 }
 function releaseWebTab() {
   webOwnerTab = null;
   nativeBridge.setWebOwned(false);
 }
-chrome.tabs.onActivated.addListener(({ tabId }) => { if (webOwnerTab !== tabId) releaseWebTab(); });
-chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (tabId === webOwnerTab && change.status === 'loading') releaseWebTab();
+function invalidateNative() {
+  navigation++;
+  recentPageLookup = null;
+  if (webOwnerTab === null) nativeBridge.dismiss();
+  else releaseWebTab();
+}
+chrome.tabs.onActivated.addListener(({tabId}) => {
+  activeTab = tabId;
+  if (webOwnerTab !== tabId) invalidateNative();
 });
-chrome.tabs.onRemoved.addListener(tabId => { if (tabId === webOwnerTab) releaseWebTab(); });
-chrome.windows.onFocusChanged.addListener(() => releaseWebTab());
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.status !== 'loading') return;
+  if (tabId === webOwnerTab || tab?.active || tabId === activeTab) invalidateNative();
+});
+chrome.tabs.onRemoved.addListener(tabId => {
+  if (tabId === webOwnerTab || tabId === activeTab) { activeTab = null; invalidateNative(); }
+});
+chrome.windows.onFocusChanged.addListener(() => { activeTab = null; invalidateNative(); });
 chrome.runtime.onConnect.addListener(port => {
   if (port.name !== 'wordlens-page-card' || port.sender?.id !== chrome.runtime.id || !Number.isInteger(port.sender?.tab?.id)) return;
   pageCards.add(port);
@@ -67,7 +85,10 @@ chrome.runtime.onConnect.addListener(port => {
     }
   }).catch(() => {});
 });
-const settingsReady = chrome.storage.local.get('settings').then(({ settings }) => nativeBridge.configure(settings)).catch(() => {});
+let settingsChanged = false;
+const settingsReady = chrome.storage.local.get('settings').then(({ settings }) => {
+  if (!settingsChanged) nativeBridge.configure(settings);
+}).catch(() => {});
 async function lookupText(value) {
   const input = WordLensCore.normalizeText(value);
   if (!input) return { status: 'invalid', message: '请选择英文单词、短语或句子（最多 2000 个字符）。' };
@@ -83,7 +104,7 @@ async function lookupText(value) {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.settings?.newValue?.onlineTranslation === false) translator.clear();
-  if (area === 'local' && changes.settings) nativeBridge.configure(changes.settings.newValue);
+  if (area === 'local' && changes.settings) { settingsChanged = true; nativeBridge.configure(changes.settings.newValue); }
 });
 
 async function speak(word) {
@@ -93,6 +114,11 @@ async function speak(word) {
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id || !message || typeof message !== 'object') return false;
+  if (message.type === 'reader-ocr') {
+    if (sender.url?.split(/[?#]/)[0] !== chrome.runtime.getURL('reader.html') || sender.frameId > 0) return false;
+    WordLensNative.recognize(chrome, message).then(sendResponse).catch(() => sendResponse({ status: 'error', message: '本机文字识别不可用。' }));
+    return true;
+  }
   if (['native-status', 'native-reconnect'].includes(message.type)) {
     if (!sender.url?.startsWith(chrome.runtime.getURL(''))) return false;
     settingsReady.then(async () => {
@@ -110,8 +136,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!input) { sendResponse({ status: 'invalid', message: '请选择英文单词、短语或句子（最多 2000 个字符）。' }); return false; }
   // Use the same established message path as lookup/speech, even if a card's
   // long-lived connection was interrupted. No active-tab broadcast is needed.
-  if (Number.isInteger(sender.tab?.id)) claimWebTab(sender.tab.id);
-  if (message.type === 'lookup' && sender.tab) recentPageLookup = { text: input.text, tab: sender.tab.id, time: Date.now() };
+  if (Number.isInteger(sender.tab?.id) && sender.url?.split(/[?#]/)[0] !== chrome.runtime.getURL('popup.html')) {
+    claimWebTab(sender.tab.id);
+    if (message.type === 'lookup') recentPageLookup = { text: input.text, tab: sender.tab.id, time: Date.now() };
+  }
   const operation = message.type === 'lookup' ? lookupText(input.text) : speak(input.text);
   operation.then(sendResponse).catch(() => sendResponse({ status: 'error', message: '读取失败，请在扩展管理页面重新加载插件，并刷新网页。' }));
   return true;
@@ -122,10 +150,29 @@ chrome.commands.onCommand.addListener(async command => {
   const settings = WordLensCore.sanitizeSettings((await chrome.storage.local.get('settings')).settings);
   if (!settings.enabled) return;
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  const started = Date.now();
-  try { await chrome.tabs.sendMessage(tab.id, { type: 'lookup-selection' }); } catch { }
+  if (!Number.isInteger(tab?.id)) return;
+  activeTab = tab.id;
+  const started = Date.now(), revision = navigation;
+  // Extension documents are not content scripts. Use runtime messaging for
+  // the focused reader/guide, never another tab's stale selection.
+  try {
+    const reply = isReadingPage(tab.url)
+      ? await chrome.runtime.sendMessage({ type: 'lookup-in-reader', tabId: tab.id })
+      : await chrome.tabs.sendMessage(tab.id, { type: 'lookup-selection' });
+    if (reply?.status === 'handled' || reply?.status === 'ignored') return;
+  } catch {}
+  if (isReadingPage(tab.url) || navigation !== revision) return;
+  if (!tab.url && typeof chrome.runtime.sendMessage === 'function') {
+    // Without the tabs permission the URL can be absent. Only an extension
+    // document with focus and a live selection may answer this request.
+    try {
+      const reply = await chrome.runtime.sendMessage({ type: 'lookup-in-reader', tabId: tab.id });
+      if (reply?.status === 'handled' || reply?.status === 'ignored') return;
+    } catch {}
+  }
   if (recentPageLookup?.tab === tab?.id && recentPageLookup.time >= started) return;
   await settingsReady;
+  if (navigation !== revision) return;
   if (!nativeBridge.capture()) {
     await chrome.windows.create({ url: chrome.runtime.getURL('native-help.html'), type: 'popup', width: 580, height: 740 });
   }

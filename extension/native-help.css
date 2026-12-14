@@ -1,8 +1,21 @@
-.native-help { max-width: 860px; font-size: 15px; line-height: 1.9; }
-.native-help h1 { font-size: 32px; margin: 22px 0; }
-.native-help h2 { font-size: 21px; }
-.native-help section { margin-top: 28px; border-top: 1px solid #dfe3d6; padding-top: 12px; }
-.native-help li { margin: 8px 0; }
-.native-help code { overflow-wrap: anywhere; font-size: 14px; }
-.native-help .download { display: inline-block; padding: 9px 16px; border-radius: 8px; background: #365b40; color: white; text-decoration: none; }
-.native-help kbd { border: 1px solid #cbd7c3; border-radius: 4px; padding: 2px 5px; }
+main.shell { width: min(810px, 100% - 32px); }
+.connection-panel { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; gap: 20px; background: #ebf6ef; border-color: #cfe4d7; }
+.connection-panel h2 { font-size: 17px; }
+#connection { font-size: 14px; margin-top: 5px; overflow-wrap: anywhere; }
+#connection[data-state="ready"] { color: var(--green); }
+#connection:is([data-state="missing"],[data-state="error"]) { color: var(--warn); }
+#reconnect, #copy-id { color: var(--green); font-size: 13px; }
+ol { padding: 0; margin-bottom: 0; counter-reset: step; }
+li { position: relative; list-style: none; padding: 18px 0 18px 44px; counter-increment: step; }
+li::before { content: counter(step); position: absolute; left: 0; width: 29px; height: 29px; border-radius: 9px; display: grid; place-items: center; background: var(--tint); color: var(--green); font-size: 14px; font-weight: 700; }
+li + li { border-top: 1px solid var(--edge); }
+li:last-child { padding-bottom: 0; }
+.setup .btn, .id-line { margin-top: 14px; }
+code { overflow-wrap: anywhere; font: 14px/1.6 Consolas, monospace; color: var(--ink); background: var(--base); border-radius: 9px; padding: 7px 12px; }
+.id-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#notice { font-size: 13px; color: var(--green); }
+@media (max-width: 550px) {
+  .connection-panel { flex-direction: column; align-items: flex-start; gap: 12px; }
+  li { padding-left: 0; }
+  li h3 { padding-left: 41px; }
+}
